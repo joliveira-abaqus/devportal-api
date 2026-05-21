@@ -20,7 +20,7 @@ jest.mock('../config/database', () => ({
     requestEvent: {
       create: jest.fn(),
     },
-    $queryRaw: jest.fn(),
+    $runCommandRaw: jest.fn(),
     $disconnect: jest.fn(),
   },
 }));
@@ -48,7 +48,7 @@ describe('Health Check', () => {
   });
 
   it('deve retornar 200 com todos os checks "ok" quando tudo está funcionando', async () => {
-    (mockPrisma.$queryRaw as jest.Mock).mockResolvedValue([{ '?column?': 1 }]);
+    (mockPrisma.$runCommandRaw as jest.Mock).mockResolvedValue({ ok: 1 });
     (mockRedis.ping as jest.Mock).mockResolvedValue('PONG');
 
     const res = await request(app).get('/health');
@@ -62,7 +62,7 @@ describe('Health Check', () => {
   });
 
   it('deve retornar 503 com database "error" quando o banco falha', async () => {
-    (mockPrisma.$queryRaw as jest.Mock).mockRejectedValue(new Error('Connection refused'));
+    (mockPrisma.$runCommandRaw as jest.Mock).mockRejectedValue(new Error('Connection refused'));
     (mockRedis.ping as jest.Mock).mockResolvedValue('PONG');
 
     const res = await request(app).get('/health');
@@ -74,7 +74,7 @@ describe('Health Check', () => {
   });
 
   it('deve retornar 503 com redis "error" quando o Redis falha', async () => {
-    (mockPrisma.$queryRaw as jest.Mock).mockResolvedValue([{ '?column?': 1 }]);
+    (mockPrisma.$runCommandRaw as jest.Mock).mockResolvedValue({ ok: 1 });
     (mockRedis.ping as jest.Mock).mockRejectedValue(new Error('Redis connection refused'));
 
     const res = await request(app).get('/health');
@@ -86,7 +86,7 @@ describe('Health Check', () => {
   });
 
   it('deve retornar 503 quando ambos banco e Redis falham', async () => {
-    (mockPrisma.$queryRaw as jest.Mock).mockRejectedValue(new Error('DB down'));
+    (mockPrisma.$runCommandRaw as jest.Mock).mockRejectedValue(new Error('DB down'));
     (mockRedis.ping as jest.Mock).mockRejectedValue(new Error('Redis down'));
 
     const res = await request(app).get('/health');

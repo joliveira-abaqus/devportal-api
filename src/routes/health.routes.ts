@@ -12,7 +12,7 @@ router.get('/health', async (_req: Request, res: Response) => {
   };
 
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await prisma.$runCommandRaw({ ping: 1 });
     checks.database = 'ok';
   } catch {
     checks.database = 'error';

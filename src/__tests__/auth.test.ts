@@ -12,7 +12,7 @@ jest.mock('../config/database', () => ({
       findUnique: jest.fn(),
       create: jest.fn(),
     },
-    $queryRaw: jest.fn(),
+    $runCommandRaw: jest.fn(),
     $disconnect: jest.fn(),
   },
 }));

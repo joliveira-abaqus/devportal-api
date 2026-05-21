@@ -1,5 +1,5 @@
 datasource db {
-  provider = "postgresql"
+  provider = "mongodb"
   url      = env("DATABASE_URL")
 }
 
@@ -8,7 +8,7 @@ generator client {
 }
 
 model User {
-  id           String    @id @default(uuid())
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
   email        String    @unique
   name         String
   passwordHash String    @map("password_hash")
@@ -19,14 +19,14 @@ model User {
 }
 
 model Request {
-  id           String         @id @default(uuid())
+  id           String         @id @default(auto()) @map("_id") @db.ObjectId
   title        String
   description  String
   type         String
   status       String         @default("pending")
   prUrl        String?        @map("pr_url")
   attachmentS3 String?        @map("attachment_s3")
-  authorId     String         @map("author_id")
+  authorId     String         @map("author_id") @db.ObjectId
   author       User           @relation(fields: [authorId], references: [id])
   events       RequestEvent[]
   createdAt    DateTime       @default(now()) @map("created_at")
@@ -36,8 +36,8 @@ model Request {
 }
 
 model RequestEvent {
-  id        String   @id @default(uuid())
-  requestId String   @map("request_id")
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  requestId String   @map("request_id") @db.ObjectId
   request   Request  @relation(fields: [requestId], references: [id])
   eventType String   @map("event_type")
   payload   Json?

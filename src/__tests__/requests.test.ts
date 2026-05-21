@@ -22,7 +22,7 @@ jest.mock('../config/database', () => ({
     requestEvent: {
       create: jest.fn(),
     },
-    $queryRaw: jest.fn(),
+    $runCommandRaw: jest.fn(),
     $disconnect: jest.fn(),
   },
 }));
