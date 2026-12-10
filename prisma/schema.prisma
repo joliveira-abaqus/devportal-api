@@ -13,7 +13,8 @@ model User {
   name         String
   passwordHash String    @map("password_hash")
   createdAt    DateTime  @default(now()) @map("created_at")
-  requests     Request[]
+  requests     Request[] @relation("AuthoredRequests")
+  assigned     Request[] @relation("AssignedRequests")
 
   @@map("users")
 }
@@ -27,11 +28,15 @@ model Request {
   prUrl        String?        @map("pr_url")
   attachmentS3 String?        @map("attachment_s3")
   authorId     String         @map("author_id")
-  author       User           @relation(fields: [authorId], references: [id])
+  author       User           @relation("AuthoredRequests", fields: [authorId], references: [id])
+  assigneeId   String?        @map("assignee_id")
+  assignee     User?          @relation("AssignedRequests", fields: [assigneeId], references: [id])
   events       RequestEvent[]
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
 
+  @@index([authorId])
+  @@index([assigneeId])
   @@map("requests")
 }
 

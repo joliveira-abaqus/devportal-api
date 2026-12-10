@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/node';
 import healthRoutes from './routes/health.routes';
 import authRoutes from './routes/auth.routes';
 import requestsRoutes from './routes/requests.routes';
+import usersRoutes from './routes/users.routes';
 import { errorMiddleware } from './middleware/error.middleware';
 
 const app = express();
@@ -30,6 +31,7 @@ app.use(cookieParser());
 app.use(healthRoutes);
 app.use(authRoutes);
 app.use(requestsRoutes);
+app.use(usersRoutes);
 
 // Error handler global
 app.use(errorMiddleware);
