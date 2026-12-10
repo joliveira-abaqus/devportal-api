@@ -4,19 +4,20 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import * as Sentry from '@sentry/node';
 
+import { env } from './config/env';
 import healthRoutes from './routes/health.routes';
 import authRoutes from './routes/auth.routes';
 import requestsRoutes from './routes/requests.routes';
 import usersRoutes from './routes/users.routes';
-import { errorMiddleware } from './middleware/error.middleware';
+import { errorMiddleware, notFoundMiddleware } from './middleware/error.middleware';
 
 const app = express();
 
 // Sentry
-if (process.env.SENTRY_DSN) {
+if (env.SENTRY_DSN) {
   Sentry.init({
-    dsn: process.env.SENTRY_DSN,
-    environment: process.env.NODE_ENV || 'development',
+    dsn: env.SENTRY_DSN,
+    environment: env.NODE_ENV,
     tracesSampleRate: 1.0,
   });
 }
@@ -33,7 +34,8 @@ app.use(authRoutes);
 app.use(requestsRoutes);
 app.use(usersRoutes);
 
-// Error handler global
+// Rota não encontrada e error handler global
+app.use(notFoundMiddleware);
 app.use(errorMiddleware);
 
 export default app;

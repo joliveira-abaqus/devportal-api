@@ -50,6 +50,20 @@ describe('Validate Middleware', () => {
     expect(mockNext).not.toHaveBeenCalled();
   });
 
+  it('deve suportar validação de query params quando target="query"', () => {
+    const querySchema = z.object({ limit: z.coerce.number().int().min(1) });
+    mockReq = { query: { limit: '10' } };
+
+    validate(querySchema, 'query')(mockReq as Request, mockRes as Response, mockNext as NextFunction);
+    expect(mockNext).toHaveBeenCalledWith();
+
+    mockNext.mockClear();
+    mockReq = { query: { limit: '0' } };
+    validate(querySchema, 'query')(mockReq as Request, mockRes as Response, mockNext as NextFunction);
+    expect(statusFn).toHaveBeenCalledWith(400);
+    expect(mockNext).not.toHaveBeenCalled();
+  });
+
   it('deve chamar next(error) quando o erro não é ZodError', () => {
     const genericError = new Error('Erro inesperado');
     const faultySchema = {
@@ -60,7 +74,7 @@ describe('Validate Middleware', () => {
 
     mockReq = { body: {} };
 
-    const middleware = validate(faultySchema as unknown as z.ZodSchema);
+    const middleware = validate(faultySchema as unknown as z.ZodType<unknown>);
     middleware(mockReq as Request, mockRes as Response, mockNext as NextFunction);
 
     expect(mockNext).toHaveBeenCalledWith(genericError);
