@@ -1,16 +1,14 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { SQSClient } from '@aws-sdk/client-sqs';
-
-const awsEndpoint = process.env.AWS_ENDPOINT || 'http://localhost:4566';
-const awsRegion = process.env.AWS_REGION || 'us-east-1';
+import { env } from './env';
 
 const commonConfig = {
-  region: awsRegion,
-  endpoint: awsEndpoint,
+  region: env.AWS_REGION,
+  endpoint: env.AWS_ENDPOINT,
   forcePathStyle: true,
   credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID || 'test',
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'test',
+    accessKeyId: env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
   },
 };
 
