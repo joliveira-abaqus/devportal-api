@@ -87,12 +87,14 @@ export interface RequestWithEventsDTO extends RequestDTO {
   events: RequestEventDTO[];
 }
 
-export interface QueueMessage {
-  requestId: string;
-  type: string;
-  title: string;
-  authorId: string;
-}
+export const queueMessageSchema = z.object({
+  requestId: z.string().min(1, 'requestId é obrigatório.'),
+  type: z.string().min(1, 'type é obrigatório.'),
+  title: z.string().min(1, 'title é obrigatório.'),
+  authorId: z.string().min(1, 'authorId é obrigatório.'),
+});
+
+export type QueueMessage = z.infer<typeof queueMessageSchema>;
 
 export interface DelegatedRequest {
   id: string;

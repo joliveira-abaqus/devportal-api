@@ -64,5 +64,20 @@ describe('Storage Service', () => {
 
       await expect(downloadFile('arquivo-inexistente.pdf')).rejects.toThrow('NoSuchKey');
     });
+
+    it('deve lançar erro quando Body está ausente na resposta do S3', async () => {
+      mockSend.mockResolvedValue({ Body: undefined });
+
+      await expect(downloadFile('vazio.pdf')).rejects.toThrow('Conteúdo indisponível');
+    });
+
+    it('deve concatenar chunks Uint8Array e string corretamente', async () => {
+      const stream = Readable.from([new Uint8Array(Buffer.from('parte1-')), 'parte2']);
+      mockSend.mockResolvedValue({ Body: stream });
+
+      const result = await downloadFile('multi-chunk.txt');
+
+      expect(result.toString()).toBe('parte1-parte2');
+    });
   });
 });

@@ -1,80 +1,94 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
+import { badRequest, unauthorized } from '../middleware/error.middleware';
 import {
-  listRequests,
-  getRequestById,
-  createRequest,
-  updateRequest,
   assignRequest,
-  ListRequestsFilters,
+  createRequest,
+  getRequestById,
+  listRequests,
+  resolveListRequestsFilters,
+  updateRequest,
 } from '../services/request.service';
+import {
+  assignRequestSchema,
+  createRequestSchema,
+  listRequestsQuerySchema,
+  sendCreated,
+  sendPaginated,
+  sendSuccess,
+  updateRequestSchema,
+} from '../types';
 
-function resolveUserFilter(value: unknown, currentUserId: string): string | undefined {
-  if (typeof value !== 'string' || value.length === 0) return undefined;
-  return value === 'me' ? currentUserId : value;
+function getAuthenticatedUserId(req: Request): string {
+  const userId = req.user?.userId;
+  if (!userId) {
+    throw unauthorized();
+  }
+  return userId;
+}
+
+function getRouteParam(req: Request, name: string): string {
+  const value = req.params[name];
+  if (typeof value !== 'string' || value.length === 0) {
+    throw badRequest(`Parâmetro de rota inválido: ${name}.`);
+  }
+  return value;
 }
 
 export async function list(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const cursor = req.query.cursor as string | undefined;
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 20;
-    const currentUserId = req.user!.userId;
-    const filters: ListRequestsFilters = {
-      authorId: resolveUserFilter(req.query.author, currentUserId),
-      assigneeId: resolveUserFilter(req.query.assignee, currentUserId),
-    };
-    const result = await listRequests(cursor, limit, filters);
-    res.json({ data: result.data, nextCursor: result.nextCursor });
-  } catch (error) {
+    const query = listRequestsQuerySchema.parse(req.query);
+    const currentUserId = getAuthenticatedUserId(req);
+    const filters = resolveListRequestsFilters(query, currentUserId);
+    const result = await listRequests(query.cursor, query.limit, filters);
+    sendPaginated(res, result);
+  } catch (error: unknown) {
     next(error);
   }
 }
 
 export async function getById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const id = req.params.id as string;
+    const id = getRouteParam(req, 'id');
     const request = await getRequestById(id);
-    res.json({ data: request });
-  } catch (error) {
+    sendSuccess(res, request);
+  } catch (error: unknown) {
     next(error);
   }
 }
 
 export async function create(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { title, description, type, attachmentS3, assigneeId } = req.body;
-    const authorId = req.user!.userId;
+    const body = createRequestSchema.parse(req.body);
+    const authorId = getAuthenticatedUserId(req);
     const request = await createRequest({
-      title,
-      description,
-      type,
+      ...body,
       authorId,
-      attachmentS3,
-      assigneeId,
     });
-    res.status(201).json({ data: request });
-  } catch (error) {
+    sendCreated(res, request);
+  } catch (error: unknown) {
     next(error);
   }
 }
 
 export async function update(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { status, prUrl } = req.body;
-    const id = req.params.id as string;
-    const request = await updateRequest(id, { status, prUrl });
-    res.json({ data: request });
-  } catch (error) {
+    const id = getRouteParam(req, 'id');
+    const body = updateRequestSchema.parse(req.body);
+    const request = await updateRequest(id, body);
+    sendSuccess(res, request);
+  } catch (error: unknown) {
     next(error);
   }
 }
 
 export async function assign(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const id = req.params.id as string;
-    const { assigneeId } = req.body as { assigneeId: string | null };
-    const request = await assignRequest(id, assigneeId, req.user!.userId);
-    res.json({ data: request });
-  } catch (error) {
+    const id = getRouteParam(req, 'id');
+    const { assigneeId } = assignRequestSchema.parse(req.body);
+    const actorId = getAuthenticatedUserId(req);
+    const request = await assignRequest(id, assigneeId, actorId);
+    sendSuccess(res, request);
+  } catch (error: unknown) {
     next(error);
   }
 }
