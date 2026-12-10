@@ -1,84 +1,71 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import prisma from '../config/database';
+import { env } from '../config/env';
+import { badRequest, unauthorized } from '../middleware/error.middleware';
+import { createUser, findUserByEmail, UserRecord } from '../repositories/user.repository';
+import {
+  AuthPayload,
+  AuthResult,
+  ERROR_CODES,
+  LoginInput,
+  PublicUser,
+  RegisterInput,
+} from '../types';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'devportal-jwt-secret-change-in-production';
+const BCRYPT_SALT_ROUNDS = 10;
 const JWT_EXPIRES_IN = '24h';
 
-interface RegisterInput {
-  email: string;
-  name: string;
-  password: string;
+function toPublicUser(user: UserRecord): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+  };
 }
 
-interface LoginInput {
-  email: string;
-  password: string;
-}
-
-interface AuthResult {
-  user: { id: string; email: string; name: string };
-  token: string;
+function signToken(payload: AuthPayload): string {
+  return jwt.sign(payload, env.JWT_SECRET, {
+    expiresIn: JWT_EXPIRES_IN,
+  });
 }
 
 export async function registerUser(input: RegisterInput): Promise<AuthResult> {
-  const existing = await prisma.user.findUnique({ where: { email: input.email } });
+  const existing = await findUserByEmail(input.email);
   if (existing) {
-    const error = new Error('Email já cadastrado.') as Error & { statusCode: number; code: string };
-    error.statusCode = 400;
-    error.code = 'EMAIL_EXISTS';
-    throw error;
+    throw badRequest('Email já cadastrado.', ERROR_CODES.EMAIL_EXISTS);
   }
 
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  const passwordHash = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
 
-  const user = await prisma.user.create({
-    data: {
-      email: input.email,
-      name: input.name,
-      passwordHash,
-    },
+  const user = await createUser({
+    email: input.email,
+    name: input.name,
+    passwordHash,
   });
 
-  const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
-    expiresIn: JWT_EXPIRES_IN,
-  });
+  const token = signToken({ userId: user.id, email: user.email });
 
   return {
-    user: { id: user.id, email: user.email, name: user.name },
+    user: toPublicUser(user),
     token,
   };
 }
 
 export async function loginUser(input: LoginInput): Promise<AuthResult> {
-  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  const user = await findUserByEmail(input.email);
   if (!user) {
-    const error = new Error('Credenciais inválidas.') as Error & {
-      statusCode: number;
-      code: string;
-    };
-    error.statusCode = 401;
-    error.code = 'INVALID_CREDENTIALS';
-    throw error;
+    throw unauthorized('Credenciais inválidas.', ERROR_CODES.INVALID_CREDENTIALS);
   }
 
   const isValid = await bcrypt.compare(input.password, user.passwordHash);
   if (!isValid) {
-    const error = new Error('Credenciais inválidas.') as Error & {
-      statusCode: number;
-      code: string;
-    };
-    error.statusCode = 401;
-    error.code = 'INVALID_CREDENTIALS';
-    throw error;
+    throw unauthorized('Credenciais inválidas.', ERROR_CODES.INVALID_CREDENTIALS);
   }
 
-  const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
-    expiresIn: JWT_EXPIRES_IN,
-  });
+  const token = signToken({ userId: user.id, email: user.email });
 
   return {
-    user: { id: user.id, email: user.email, name: user.name },
+    user: toPublicUser(user),
     token,
   };
 }

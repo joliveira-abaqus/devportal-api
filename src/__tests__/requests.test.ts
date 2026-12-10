@@ -151,6 +151,16 @@ describe('Requests Routes', () => {
         }),
       );
     });
+
+    it('deve retornar 400 quando parâmetro limit da query é inválido', async () => {
+      const res = await request(app)
+        .get('/requests?limit=999')
+        .set('Cookie', generateAuthCookie());
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(mockPrisma.request.findMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST /requests', () => {

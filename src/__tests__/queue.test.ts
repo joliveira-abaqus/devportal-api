@@ -1,4 +1,8 @@
-import { SendMessageCommand } from '@aws-sdk/client-sqs';
+import {
+  DeleteMessageCommand,
+  ReceiveMessageCommand,
+  SendMessageCommand,
+} from '@aws-sdk/client-sqs';
 
 // Mock do SQS client
 const mockSend = jest.fn();
@@ -9,7 +13,7 @@ jest.mock('../config/aws', () => ({
   s3Client: {},
 }));
 
-import { sendToQueue } from '../services/queue.service';
+import { deleteMessage, receiveMessages, sendToQueue } from '../services/queue.service';
 
 describe('Queue Service', () => {
   afterEach(() => {
@@ -59,5 +63,52 @@ describe('Queue Service', () => {
         authorId: 'user-789',
       }),
     ).rejects.toThrow('SQS error');
+  });
+
+  describe('receiveMessages', () => {
+    it('deve retornar mensagens recebidas do SQS', async () => {
+      const mockMessages = [{ MessageId: 'm-1', Body: '{}', ReceiptHandle: 'r-1' }];
+      mockSend.mockResolvedValue({ Messages: mockMessages });
+
+      const result = await receiveMessages(5, 10);
+
+      expect(result).toEqual(mockMessages);
+      const command = mockSend.mock.calls[0][0];
+      expect(command).toBeInstanceOf(ReceiveMessageCommand);
+      expect(command.input.MaxNumberOfMessages).toBe(5);
+      expect(command.input.WaitTimeSeconds).toBe(10);
+    });
+
+    it('deve retornar lista vazia quando SQS não retorna Messages', async () => {
+      mockSend.mockResolvedValue({});
+
+      const result = await receiveMessages();
+
+      expect(result).toEqual([]);
+    });
+
+    it('deve propagar erros ao buscar mensagens do SQS', async () => {
+      mockSend.mockRejectedValue(new Error('SQS receive error'));
+
+      await expect(receiveMessages()).rejects.toThrow('SQS receive error');
+    });
+  });
+
+  describe('deleteMessage', () => {
+    it('deve enviar DeleteMessageCommand com ReceiptHandle', async () => {
+      mockSend.mockResolvedValue({});
+
+      await deleteMessage('receipt-123');
+
+      const command = mockSend.mock.calls[0][0];
+      expect(command).toBeInstanceOf(DeleteMessageCommand);
+      expect(command.input.ReceiptHandle).toBe('receipt-123');
+    });
+
+    it('deve propagar erros ao deletar mensagem do SQS', async () => {
+      mockSend.mockRejectedValue(new Error('SQS delete error'));
+
+      await expect(deleteMessage('receipt-err')).rejects.toThrow('SQS delete error');
+    });
   });
 });

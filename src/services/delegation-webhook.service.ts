@@ -1,23 +1,8 @@
-import { PublicUser } from './user.service';
+import { DelegatedRequest, DelegationWebhookPayload } from '../types';
+
+export type { DelegatedRequest, DelegationWebhookPayload };
 
 const WEBHOOK_TIMEOUT_MS = 5000;
-
-export interface DelegatedRequest {
-  id: string;
-  title: string;
-  author: PublicUser | null;
-  assignee: PublicUser | null;
-}
-
-export interface DelegationWebhookPayload {
-  action: 'delegated';
-  requestId: string;
-  requestTitle: string;
-  assigneeEmail: string;
-  assigneeName: string;
-  authorName: string | null;
-  appUrl: string | null;
-}
 
 function buildRequestUrl(requestId: string): string | null {
   const appUrl = process.env.APP_URL;
@@ -54,7 +39,7 @@ export async function sendDelegationWebhook(request: DelegatedRequest): Promise<
     if (!res.ok) {
       console.error(`Webhook de delegação respondeu ${res.status} (solicitação ${request.id}).`);
     }
-  } catch (err) {
+  } catch (err: unknown) {
     const reason = err instanceof Error ? err.name : 'erro desconhecido';
     console.error(`Falha ao enviar webhook de delegação (solicitação ${request.id}): ${reason}`);
   }

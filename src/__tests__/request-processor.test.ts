@@ -25,7 +25,13 @@ jest.mock('../config/aws', () => ({
   s3Client: {},
 }));
 
-import { processMessage, pollMessages } from '../workers/request-processor';
+import {
+  parseQueueMessage,
+  pollMessages,
+  processMessage,
+  startWorker,
+  withRetry,
+} from '../workers/request-processor';
 
 describe('Request Processor Worker', () => {
   afterEach(() => {
@@ -229,5 +235,150 @@ describe('Request Processor Worker', () => {
       // ReceiveMessageCommand + DeleteMessageCommand da segunda mensagem
       expect(mockPrismaRequestUpdate).toHaveBeenCalled();
     }, 15000);
+  });
+
+  describe('parseQueueMessage', () => {
+    it('deve validar e retornar payload válido', () => {
+      const payload = parseQueueMessage(
+        JSON.stringify({
+          requestId: 'req-1',
+          type: 'bug_fix',
+          title: 'Bug',
+          authorId: 'user-1',
+        }),
+      );
+
+      expect(payload).toEqual({
+        requestId: 'req-1',
+        type: 'bug_fix',
+        title: 'Bug',
+        authorId: 'user-1',
+      });
+    });
+
+    it('deve lançar erro de validação quando faltam campos obrigatórios', () => {
+      expect(() => parseQueueMessage(JSON.stringify({ requestId: 'req-1' }))).toThrow(
+        'Payload inválido na mensagem SQS',
+      );
+    });
+  });
+
+  describe('withRetry', () => {
+    it('deve tentar novamente e ter sucesso após falhas transitórias', async () => {
+      const op = jest
+        .fn<Promise<string>, []>()
+        .mockRejectedValueOnce(new Error('erro transitório 1'))
+        .mockRejectedValueOnce(new Error('erro transitório 2'))
+        .mockResolvedValue('ok');
+
+      const result = await withRetry(op, { maxAttempts: 3, baseDelayMs: 0 });
+
+      expect(result).toBe('ok');
+      expect(op).toHaveBeenCalledTimes(3);
+    });
+
+    it('deve relançar erro quando esgota tentativas', async () => {
+      const op = jest.fn<Promise<string>, []>().mockRejectedValue(new Error('falha persistente'));
+
+      await expect(withRetry(op, { maxAttempts: 2, baseDelayMs: 0 })).rejects.toThrow(
+        'falha persistente',
+      );
+      expect(op).toHaveBeenCalledTimes(2);
+    });
+
+    it('não deve tentar novamente quando shouldRetry retorna false', async () => {
+      const op = jest.fn<Promise<string>, []>().mockRejectedValue(new Error('erro fatal'));
+
+      await expect(
+        withRetry(op, { maxAttempts: 3, baseDelayMs: 0, shouldRetry: () => false }),
+      ).rejects.toThrow('erro fatal');
+      expect(op).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('resiliência e falhas no processMessage', () => {
+    it('deve recuperar de erro transitório no banco usando retry', async () => {
+      mockPrismaRequestUpdate
+        .mockRejectedValueOnce(new Error('DB timeout'))
+        .mockResolvedValue({});
+      mockPrismaRequestEventCreate.mockResolvedValue({});
+
+      const message: Message = {
+        MessageId: 'msg-retry',
+        Body: JSON.stringify({
+          requestId: 'req-retry',
+          type: 'feature',
+          title: 'Retry test',
+          authorId: 'user-1',
+        }),
+        ReceiptHandle: 'receipt-retry',
+      };
+
+      await processMessage(message, {
+        processingDelayMs: 0,
+        maxRetries: 3,
+        retryBaseDelayMs: 0,
+      });
+
+      expect(mockPrismaRequestUpdate).toHaveBeenCalledTimes(3);
+      expect(mockPrismaRequestEventCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it('deve marcar solicitação como failed e relançar erro quando retries se esgotam', async () => {
+      mockPrismaRequestUpdate
+        .mockRejectedValueOnce(new Error('DB indisponível'))
+        .mockRejectedValueOnce(new Error('DB indisponível'))
+        .mockResolvedValueOnce({});
+      mockPrismaRequestEventCreate.mockResolvedValue({});
+
+      const message: Message = {
+        MessageId: 'msg-exhaust',
+        Body: JSON.stringify({
+          requestId: 'req-fail',
+          type: 'bug_fix',
+          title: 'Fail test',
+          authorId: 'user-1',
+        }),
+        ReceiptHandle: 'receipt-fail',
+      };
+
+      await expect(
+        processMessage(message, {
+          processingDelayMs: 0,
+          maxRetries: 2,
+          retryBaseDelayMs: 0,
+        }),
+      ).rejects.toThrow('DB indisponível');
+
+      expect(mockPrismaRequestUpdate).toHaveBeenLastCalledWith({
+        where: { id: 'req-fail' },
+        data: { status: 'failed' },
+      });
+      expect(mockPrismaRequestEventCreate).toHaveBeenCalledWith({
+        data: {
+          requestId: 'req-fail',
+          eventType: 'status_change',
+          payload: { from: 'pending', to: 'failed', reason: 'DB indisponível' },
+        },
+      });
+    });
+  });
+
+  describe('startWorker', () => {
+    it('deve encerrar o loop graciosamente quando AbortSignal é acionado', async () => {
+      const controller = new AbortController();
+      mockSqsSend.mockImplementation(async () => {
+        controller.abort();
+        return { Messages: [] };
+      });
+
+      await startWorker({
+        pollIntervalMs: 0,
+        signal: controller.signal,
+        processOptions: { processingDelayMs: 0, retryBaseDelayMs: 0 },
+      });
+
+      expect(mockSqsSend).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -1,12 +1,17 @@
 import { Router } from 'express';
-import { list, getById, create, update, assign } from '../controllers/requests.controller';
+import { assign, create, getById, list, update } from '../controllers/requests.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { validate } from '../middleware/validate.middleware';
-import { assignRequestSchema, createRequestSchema, updateRequestSchema } from '../types';
+import {
+  assignRequestSchema,
+  createRequestSchema,
+  listRequestsQuerySchema,
+  updateRequestSchema,
+} from '../types';
 
 const router = Router();
 
-router.get('/requests', authMiddleware, list);
+router.get('/requests', authMiddleware, validate(listRequestsQuerySchema, 'query'), list);
 router.post('/requests', authMiddleware, validate(createRequestSchema), create);
 router.get('/requests/:id', authMiddleware, getById);
 router.patch('/requests/:id', authMiddleware, validate(updateRequestSchema), update);

@@ -1,20 +1,16 @@
-import prisma from '../config/database';
+import {
+  findAllPublicUsers,
+  findPublicUserById as findPublicUserByIdRepo,
+} from '../repositories/user.repository';
+import { PUBLIC_USER_SELECT, PublicUser } from '../types';
 
-export interface PublicUser {
-  id: string;
-  name: string;
-  email: string;
-}
-
-export const PUBLIC_USER_SELECT = { id: true, name: true, email: true } as const;
+export { PUBLIC_USER_SELECT };
+export type { PublicUser };
 
 export async function listUsers(): Promise<PublicUser[]> {
-  return prisma.user.findMany({
-    select: PUBLIC_USER_SELECT,
-    orderBy: { name: 'asc' },
-  });
+  return findAllPublicUsers();
 }
 
 export async function findPublicUserById(id: string): Promise<PublicUser | null> {
-  return prisma.user.findUnique({ where: { id }, select: PUBLIC_USER_SELECT });
+  return findPublicUserByIdRepo(id);
 }
