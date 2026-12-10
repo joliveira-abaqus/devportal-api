@@ -1,13 +1,23 @@
 name: CI - Backend
+
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint-test-build:
-    runs-on: ubuntu-latest
+    name: Lint, testes e build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
     services:
       postgres:
         image: postgres:16-alpine
@@ -15,7 +25,7 @@ jobs:
           POSTGRES_USER: devportal
           POSTGRES_PASSWORD: devportal
           POSTGRES_DB: devportal_test
-        ports: ["5432:5432"]
+        ports: ['5432:5432']
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -23,7 +33,12 @@ jobs:
           --health-retries 5
       redis:
         image: redis:7-alpine
-        ports: ["6379:6379"]
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     env:
       DATABASE_URL: postgresql://devportal:devportal@localhost:5432/devportal_test
@@ -36,12 +51,26 @@ jobs:
       NODE_ENV: test
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run lint
-      - run: npm run test
-      - run: npm run build
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar Prisma Client
+        run: npx prisma generate
+
+      - name: Verificar lint
+        run: npm run lint
+
+      - name: Executar testes unitários e de integração
+        run: npm test
+
+      - name: Compilar TypeScript
+        run: npm run build
