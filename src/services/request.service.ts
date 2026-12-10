@@ -1,6 +1,7 @@
 import prisma from '../config/database';
 import redis from '../config/redis';
 import { sendToQueue } from './queue.service';
+import { notifyDelegation } from './delegation-webhook.service';
 import { PUBLIC_USER_SELECT, PublicUser, findPublicUserById } from './user.service';
 
 const CACHE_KEY_REQUESTS = 'requests:list';
@@ -127,6 +128,10 @@ export async function createRequest(input: CreateRequestInput): Promise<unknown>
 
   await invalidateCache();
 
+  if (assignee) {
+    notifyDelegation(request);
+  }
+
   try {
     await sendToQueue({
       requestId: request.id,
@@ -232,12 +237,17 @@ export async function assignRequest(
     include: REQUEST_RELATIONS_INCLUDE,
   });
 
-  if (existing.assigneeId !== (assignee?.id ?? null)) {
+  const assigneeChanged = existing.assigneeId !== (assignee?.id ?? null);
+  if (assigneeChanged) {
     const actor = await findPublicUserById(actorId);
     await createAssignedEvent(id, existing.assignee, assignee, actor);
   }
 
   await invalidateCache();
+
+  if (assignee && assigneeChanged) {
+    notifyDelegation(updated);
+  }
 
   return updated;
 }
